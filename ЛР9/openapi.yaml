@@ -1,0 +1,92 @@
+openapi: 3.0.3
+info:
+  title: Collection Tracker API
+  version: 1.0.0
+  description: ЛР9 — JWT-аутентификация, RBAC и проверка владения ресурсами.
+servers:
+  - url: http://localhost:3000
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  responses:
+    Unauthorized:
+      description: Отсутствует или недействителен JWT.
+    Forbidden:
+      description: Недостаточно прав или ресурс принадлежит другому пользователю.
+paths:
+  /api/v1/health:
+    get:
+      summary: Проверка работоспособности
+      responses:
+        '200': { description: OK }
+  /api/v1/auth/register:
+    post:
+      summary: Регистрация пользователя
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string, format: email }
+                password: { type: string, minLength: 8 }
+      responses:
+        '201': { description: Пользователь создан без пароля и password_hash }
+        '409': { description: Email уже зарегистрирован }
+  /api/v1/auth/login:
+    post:
+      summary: Вход и получение JWT
+      responses:
+        '200': { description: JWT выдан }
+        '401': { description: Неверный email или пароль }
+  /api/v1/collections:
+    get:
+      security: [{ bearerAuth: [] }]
+      summary: Список коллекций текущего пользователя (admin видит все)
+      responses:
+        '200': { description: Список коллекций }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      security: [{ bearerAuth: [] }]
+      summary: Создать собственную коллекцию
+      responses:
+        '201': { description: Создано }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/v1/collections/{id}:
+    get:
+      security: [{ bearerAuth: [] }]
+      summary: Получить коллекцию (владелец или admin)
+      parameters: [{ in: path, name: id, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        '200': { description: Коллекция }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    put:
+      security: [{ bearerAuth: [] }]
+      summary: Изменить свою коллекцию (или любую для admin)
+      parameters: [{ in: path, name: id, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        '200': { description: Обновлено }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    delete:
+      security: [{ bearerAuth: [] }]
+      summary: Удалить свою коллекцию (или любую для admin)
+      parameters: [{ in: path, name: id, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        '204': { description: Удалено }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /api/v1/admin/users:
+    get:
+      security: [{ bearerAuth: [] }]
+      summary: Административный список пользователей
+      responses:
+        '200': { description: Список пользователей }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
