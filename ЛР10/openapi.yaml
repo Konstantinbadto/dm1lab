@@ -1,0 +1,284 @@
+openapi: 3.0.3
+info:
+  title: Collection Tracker API
+  version: 1.0.0
+  description: Итоговый защищённый REST API для личных коллекций.
+servers:
+  - url: http://localhost:3000
+tags:
+  - name: Health
+  - name: Auth
+  - name: Collections
+  - name: Items
+  - name: Admin
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    Error:
+      type: object
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+              enum: [VALIDATION_ERROR, UNAUTHORIZED, FORBIDDEN, NOT_FOUND, CONFLICT, INTERNAL_ERROR]
+            message: { type: string }
+            requestId: { type: string }
+    RegisterRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email: { type: string, format: email, maxLength: 255 }
+        password: { type: string, minLength: 8, maxLength: 128, writeOnly: true }
+    LoginRequest:
+      $ref: '#/components/schemas/RegisterRequest'
+    User:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        email: { type: string, format: email }
+        role: { type: string, enum: [user, admin] }
+        created_at: { type: string, format: date-time }
+    AuthResponse:
+      type: object
+      properties:
+        accessToken: { type: string }
+        tokenType: { type: string, example: Bearer }
+        expiresIn: { type: integer, example: 3600 }
+    CollectionRequest:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 120 }
+        description: { type: string, maxLength: 2000 }
+    ItemRequest:
+      type: object
+      required: [collectionId, name]
+      properties:
+        collectionId: { type: string, format: uuid }
+        name: { type: string, minLength: 1, maxLength: 120 }
+        itemType: { type: string, maxLength: 40, default: other }
+    ItemStatusRequest:
+      type: object
+      required: [status]
+      properties:
+        status: { type: string, enum: [planned, owned, wishlist, archived] }
+  responses:
+    BadRequest:
+      description: Ошибка валидации.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Unauthorized:
+      description: Отсутствует или недействителен JWT / неверные данные входа.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Forbidden:
+      description: Недостаточно прав или ресурс принадлежит другому пользователю.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    NotFound:
+      description: Ресурс не найден.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Conflict:
+      description: Конфликт уникальности.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    InternalError:
+      description: Внутренняя ошибка сервера.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+paths:
+  /api/v1/health:
+    get:
+      tags: [Health]
+      summary: Диагностическая проверка API и PostgreSQL
+      responses:
+        '200': { description: API и БД доступны }
+        '503': { description: БД недоступна }
+  /api/v1/auth/register:
+    post:
+      tags: [Auth]
+      summary: Регистрация пользователя
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RegisterRequest' }
+      responses:
+        '201':
+          description: Пользователь создан без password/password_hash.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  user: { $ref: '#/components/schemas/User' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/v1/auth/login:
+    post:
+      tags: [Auth]
+      summary: Вход и получение JWT
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LoginRequest' }
+      responses:
+        '200':
+          description: JWT выдан.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuthResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/v1/collections:
+    get:
+      tags: [Collections]
+      security: [{ bearerAuth: [] }]
+      summary: Получить список коллекций
+      responses:
+        '200': { description: Список коллекций текущего пользователя; admin видит все }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      tags: [Collections]
+      security: [{ bearerAuth: [] }]
+      summary: Создать коллекцию
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CollectionRequest' }
+      responses:
+        '201': { description: Коллекция создана }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/v1/collections/{id}:
+    parameters:
+      - in: path
+        name: id
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      tags: [Collections]
+      security: [{ bearerAuth: [] }]
+      summary: Получить карточку коллекции
+      responses:
+        '200': { description: Коллекция }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      tags: [Collections]
+      security: [{ bearerAuth: [] }]
+      summary: Изменить коллекцию
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CollectionRequest' }
+      responses:
+        '200': { description: Коллекция обновлена }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [Collections]
+      security: [{ bearerAuth: [] }]
+      summary: Удалить коллекцию
+      responses:
+        '204': { description: Коллекция удалена }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/v1/items:
+    get:
+      tags: [Items]
+      security: [{ bearerAuth: [] }]
+      summary: Получить список предметов пользователя
+      responses:
+        '200': { description: Список предметов }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      tags: [Items]
+      security: [{ bearerAuth: [] }]
+      summary: Добавить предмет в собственную коллекцию
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ItemRequest' }
+      responses:
+        '201': { description: Предмет создан }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/v1/items/{id}/status:
+    patch:
+      tags: [Items]
+      security: [{ bearerAuth: [] }]
+      summary: Изменить статус предмета
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ItemStatusRequest' }
+      responses:
+        '200': { description: Статус изменён }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/v1/admin/users:
+    get:
+      tags: [Admin]
+      security: [{ bearerAuth: [] }]
+      summary: Список пользователей (admin)
+      responses:
+        '200': { description: Список пользователей без хэшей паролей }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /api/v1/admin/users/{id}/role:
+    patch:
+      tags: [Admin]
+      security: [{ bearerAuth: [] }]
+      summary: Изменить роль пользователя (admin)
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [role]
+              properties:
+                role: { type: string, enum: [user, admin] }
+      responses:
+        '200': { description: Роль изменена }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
